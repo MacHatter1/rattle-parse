@@ -1,0 +1,58 @@
+//! Emit the finite, printable ASCII fixtures used in the interactive tour.
+//! Only the fixed strings below are interpolated. This is not a JSON encoder
+//! for arbitrary input.
+#![dialect(Rust)]
+
+use rattle_parse::{byte, digits2, end, hex_byte, tag};
+
+fn step(stage: &str, at: usize, next: Option<usize>, value: Option<u8>) -> Option<usize> {
+    if at != 0 {
+        print!(",");
+    }
+    print!("{{\"stage\":\"{}\",\"at\":{},\"next\":", stage, at);
+    match next {
+        Some(offset) => print!("{}", offset),
+        None => print!("null"),
+    }
+    print!(",\"value\":");
+    match value {
+        Some(number) => print!("{}", number),
+        None => print!("null"),
+    }
+    print!("}}");
+    next
+}
+
+fn number(stage: &str, at: usize, parsed: Option<(u8, usize)>) -> Option<usize> {
+    match parsed {
+        Some((value, next)) => step(stage, at, Some(next), Some(value)),
+        None => step(stage, at, None, None),
+    }
+}
+
+fn trace(input: &[u8]) -> Option<usize> {
+    let start = step("tag", 0, tag(input, 0, b"v"), None)?;
+    let sep = number("digits2", start, digits2(input, start))?;
+    let payload = step("byte", sep, byte(input, sep, b':'), None)?;
+    let next = number("hex_byte", payload, hex_byte(input, payload))?;
+    step("end", next, end(input, next), None)
+}
+
+fn main() {
+    let cases = [
+        "v07:Af", "v00:00", "v99:ff", "v12:4B", "v61:D0", "v04:c9",
+        "", "x07:Af", "v", "v0", "v1a:0a", "v123:ff", "v07", "v12/ff",
+        "v12:", "v12:0", "v12:0g", "v12:00!", "v12:000", "v12:ff ",
+    ];
+    println!("[");
+    for i in 0..cases.len() {
+        if i > 0 {
+            println!(",");
+        }
+        let input = cases[i];
+        print!("{{\"input\":\"{}\",\"steps\":[", input);
+        let accepted = trace(input.as_bytes()).is_some();
+        print!("],\"accepted\":{}}}", accepted);
+    }
+    println!("]");
+}

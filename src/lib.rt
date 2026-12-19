@@ -1,0 +1,148 @@
+//! Stateless parsers for borrowed bytes. A match returns the next byte
+//! offset, paired with a value for decoders. Failure leaves all input intact.
+
+/// Look at a byte without consuming it. Invalid offsets return None.
+#[total]
+pub fn peek(input: &[u8], at: usize) -> Option<u8>
+    ensures { result ≡ cond (ltb at (length input.now)) (Some (specs.octet input.now at)) None }
+{
+    if at >= input.len() { return None; }
+    Some(input[at])
+}
+
+/// Match a single literal byte.
+#[total]
+pub fn byte(input: &[u8], at: usize, expected: u8) -> Option<usize>
+    ensures { result ≡ cond (ltb at (length input.now) && eqb (specs.octet input.now at) expected) (Some (at + 1)) None }
+{
+    if at >= input.len() { return None; }
+    if input[at] != expected { return None; }
+    Some(at + 1)
+}
+
+/// Accept one of two literal bytes and return the byte that matched.
+#[total]
+pub fn either(input: &[u8], at: usize, a: u8, b: u8) -> Option<(u8, usize)>
+    ensures {
+        let x = specs.octet input.now at in
+        result ≡ cond (ltb at (length input.now) && (eqb x a || eqb x b)) (Some (x, at + 1)) None
+    }
+{
+    if at >= input.len() { return None; }
+    let x = input[at];
+    if x != a && x != b { return None; }
+    Some((x, at + 1))
+}
+
+/// Match one byte in the inclusive interval. Inverted intervals fail.
+#[total]
+pub fn range(input: &[u8], at: usize, lo: u8, hi: u8) -> Option<(u8, usize)>
+    ensures {
+        let x = specs.octet input.now at in
+        result ≡ cond (ltb at (length input.now) && specs.between lo x hi) (Some (x, at + 1)) None
+    }
+{
+    if at >= input.len() { return None; }
+    let x = input[at];
+    if x < lo || x > hi { return None; }
+    Some((x, at + 1))
+}
+
+/// Match a whole byte string. An empty literal matches any valid offset.
+#[total]
+pub fn tag(input: &[u8], at: usize, literal: &[u8]) -> Option<usize>
+    ensures { result ≡ cond (specs.prefix input.now at literal.now) (Some (at + length literal.now)) None }
+{
+    if at > input.len() { return None; }
+    let tail = input.split_at(at).1;
+    if !tail.starts_with(literal) { return None; }
+    Some(at + literal.len())
+}
+
+/// Require that the caller consumed exactly the input.
+#[total]
+pub fn end(input: &[u8], at: usize) -> Option<usize>
+    ensures { result ≡ cond (eqb at (length input.now)) (Some at) None }
+{
+    if at == input.len() { Some(at) } else { None }
+}
+
+/// The only invalid code is 16. Kept private so a failed parse never
+/// appears as an ordinary numeric value in the public API.
+#[total]
+fn nibble(x: u8) -> u8
+    ensures { result ≡ specs.nibble x }
+{
+    if x >= 48 && x <= 57 { return x - 48; }
+    if x >= 65 && x <= 70 { return x - 55; }
+    if x >= 97 && x <= 102 { return x - 87; }
+    16
+}
+
+/// Decode one ASCII decimal digit.
+#[total]
+pub fn digit(input: &[u8], at: usize) -> Option<(u8, usize)>
+    ensures { result ≡ specs.single 10 (specs.nibble (specs.octet input.now at)) at }
+{
+    if at >= input.len() { return None; }
+    let x = input[at];
+    if x < 48 || x > 57 { return None; }
+    Some((x - 48, at + 1))
+}
+
+/// Decode one ASCII hexadecimal digit. Both letter cases are accepted.
+#[total]
+pub fn hex_digit(input: &[u8], at: usize) -> Option<(u8, usize)>
+    ensures { result ≡ specs.single 16 (specs.nibble (specs.octet input.now at)) at }
+{
+    if at >= input.len() { return None; }
+    let value = nibble(input[at]);
+    if value == 16 { return None; }
+    Some((value, at + 1))
+}
+
+/// Decode exactly two decimal digits. Leading zeroes are significant.
+#[total]
+pub fn digits2(input: &[u8], at: usize) -> Option<(u8, usize)>
+    ensures {
+        result ≡ specs.pair 10 (specs.nibble (specs.octet input.now at))
+            (specs.nibble (specs.octet input.now (at + 1))) at
+    }
+{
+    let (tens, mid) = digit(input, at)?;
+    let (units, next) = digit(input, mid)?;
+    Some((tens * 10 + units, next))
+}
+
+/// Decode two hexadecimal digits as one byte.
+#[total]
+pub fn hex_byte(input: &[u8], at: usize) -> Option<(u8, usize)>
+    ensures {
+        result ≡ specs.pair 16 (specs.nibble (specs.octet input.now at))
+            (specs.nibble (specs.octet input.now (at + 1))) at
+    }
+{
+    let (hi, mid) = hex_digit(input, at)?;
+    let (lo, next) = hex_digit(input, mid)?;
+    Some((hi * 16 + lo, next))
+}
+
+/// Decode a maximal run of one to three decimal digits in 0..=255.
+/// A fourth consecutive digit rejects the whole token, even after zeroes.
+/// Any other byte ends the token without being consumed.
+#[total]
+pub fn decimal_u8(input: &[u8], at: usize) -> Option<(u8, usize)>
+    ensures { result ≡ specs.decimal input.now at }
+{
+    let (a, second) = digit(input, at)?;
+    let Some((b, third)) = digit(input, second) else {
+        return Some((a, second));
+    };
+    let Some((c, fourth)) = digit(input, third) else {
+        return Some((a * 10 + b, third));
+    };
+    if digit(input, fourth).is_some() { return None; }
+    let value = (a as u16) * 100 + (b as u16) * 10 + (c as u16);
+    if value > 255 { return None; }
+    Some((value as u8, fourth))
+}

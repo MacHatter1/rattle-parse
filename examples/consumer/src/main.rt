@@ -1,0 +1,27 @@
+#![dialect(Rust)]
+
+use rattle_parse::{byte, digits2, end, hex_byte, tag};
+
+// A versioned record such as v07:Af. Failure never advances caller state.
+fn record(input: &[u8]) -> Option<(u8, u8)> {
+    let start = tag(input, 0, b"v")?;
+    let (version, sep) = digits2(input, start)?;
+    let payload = byte(input, sep, b':')?;
+    let (value, next) = hex_byte(input, payload)?;
+    end(input, next)?;
+    Some((version, value))
+}
+
+fn main() {
+    assert_eq!(record(b"v07:Af"), Some((7, 175)));
+    assert_eq!(record(b"v00:00"), Some((0, 0)));
+    assert_eq!(record(b"v99:ff"), Some((99, 255)));
+    assert_eq!(record(b"v12:0"), None);
+    assert_eq!(record(b"v12:00!"), None);
+    assert_eq!(record(b"v12:0g"), None);
+    assert_eq!(record(b"v1a:0a"), None);
+    assert_eq!(record(b"v12/ff"), None);
+    assert_eq!(record(b""), None);
+    println!("v07:Af -> version 7, value 175");
+    println!("3 accepted, 6 rejected");
+}

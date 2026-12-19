@@ -1,0 +1,33 @@
+# Bazel symlinks, generated state and local toolchains
+bazel-*
+MODULE.bazel.lock
+user.bazelrc
+*.oantt
+*.rlib
+/target/
+/dist/
+
+# Local environment and test output
+.DS_Store
+._*
+.idea/
+.vscode/
+*.swp
+*.tmp
+*.local
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+.npmrc
+*.p12
+node_modules/
+coverage/
+playwright-report/
+test-results/
+npm-debug.log*
+*.tgz
+__pycache__/
+*.py[cod]
+.venv/

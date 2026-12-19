@@ -1,0 +1,45 @@
+-- Specifications over immutable lists of bytes and mathematical offsets.
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, cond, drop, eqb, leb, length, ltb, ℕ, ◌&&◌, ◌*◌, ◌+◌, ◌-◌, ◌||◌
+from Rattle.core.specs.Sequences.Search use starts_with
+from Rattle.core.specs.Traits.Cmp use is_eq, nat_cmp
+from native.List use get_or
+
+abbrev pub between : (lo x hi : ℕ) → Bool
+between lo x hi = leb lo x && leb x hi
+
+-- Out-of-bounds lookup gives zero in math only. Byte matchers always
+-- check bounds. The numeric decoders reject zero as a non-ASCII digit.
+abbrev pub octet : (xs : List ℕ) (pos : ℕ) → ℕ
+octet xs pos = get_or xs pos 0
+
+abbrev pub prefix : (xs : List ℕ) (pos : ℕ) (needle : List ℕ) → Bool
+prefix xs pos needle = leb pos (length xs) && starts_with (λ a b. is_eq (nat_cmp a b)) (drop pos xs) needle
+
+-- Codes 0 through 15 are hexadecimal digits. 16 denotes a non-digit.
+abbrev pub nibble : (x : ℕ) → ℕ
+nibble x =
+    cond (between 48 x 57) (x - 48)
+      (cond (between 65 x 70) (x - 55)
+        (cond (between 97 x 102) (x - 87) 16))
+
+abbrev pub single : (limit x pos : ℕ) → Option (ℕ × ℕ)
+single limit x pos = cond (ltb x limit) (Some (x, pos + 1)) None
+
+abbrev pub pair : (radix x y pos : ℕ) → Option (ℕ × ℕ)
+pair radix x y pos =
+    cond (ltb x radix && ltb y radix) (Some (x * radix + y, pos + 2)) None
+
+-- A whole run of one, two or three decimal digits at a given offset.
+-- A fourth digit invalidates the entire run, even with leading zeroes.
+abbrev pub decimal : (xs : List ℕ) (pos : ℕ) → Option (ℕ × ℕ)
+decimal xs pos =
+    let a = nibble (octet xs pos) in
+    let b = nibble (octet xs (pos + 1)) in
+    let c = nibble (octet xs (pos + 2)) in
+    let d = nibble (octet xs (pos + 3)) in
+    let value = a * 100 + b * 10 + c in
+    cond (leb 10 a) None
+      (cond (leb 10 b) (Some (a, pos + 1))
+        (cond (leb 10 c) (Some (a * 10 + b, pos + 2))
+          (cond (leb 10 d && leb value 255) (Some (value, pos + 3)) None)))

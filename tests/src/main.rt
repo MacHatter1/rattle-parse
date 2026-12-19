@@ -1,0 +1,114 @@
+//! Behavioral checks for the proof-enabled native library and portable replay.
+#![dialect(Rust)]
+
+use rattle_parse::{
+    byte, decimal_u8, digit, digits2, either, end, hex_byte, hex_digit, peek, range, tag,
+};
+
+// This independent oracle finds a digit by its index in a literal alphabet.
+fn index_of(ch: u8, base: u8) -> Option<u8> {
+    let upper = b"0123456789ABCDEF";
+    let lower = b"0123456789abcdef";
+    for index in 0..base {
+        if upper[index as usize] == ch || lower[index as usize] == ch {
+            return Some(index);
+        }
+    }
+    None
+}
+
+fn single(ch: u8, base: u8) -> Option<(u8, usize)> {
+    Some((index_of(ch, base)?, 2))
+}
+
+fn pair(first: u8, second: u8, base: u8) -> Option<(u8, usize)> {
+    Some((index_of(first, base)? * base + index_of(second, base)?, 3))
+}
+
+fn byte_pairs() {
+    for x in 0u16..256 {
+        let a = x as u8;
+        let one = [0, a];
+        assert_eq!(peek(&one, 1), Some(a));
+        assert_eq!(byte(&one, 1, a), Some(2));
+        assert_eq!(range(&one, 1, 0, 255), Some((a, 2)));
+        assert_eq!(range(&one, 1, 255, 0), None);
+        assert_eq!(digit(&one, 1), single(a, 10));
+        assert_eq!(hex_digit(&one, 1), single(a, 16));
+        assert_eq!(digits2(&one, 1), None);
+        assert_eq!(hex_byte(&one, 1), None);
+        for y in 0u16..256 {
+            let b = y as u8;
+            let input = [0, a, b, b'!'];
+            assert_eq!(digits2(&input, 1), pair(a, b, 10));
+            assert_eq!(hex_byte(&input, 1), pair(a, b, 16));
+            let expected = if a == b { Some(2) } else { None };
+            assert_eq!(byte(&input, 1, b), expected);
+            let choice = if a == b || a == 42 { Some((a, 2)) } else { None };
+            assert_eq!(either(&input, 1, b, 42), choice);
+        }
+    }
+}
+
+fn decimals() {
+    for n in 0u16..1000 {
+        let a = b'0' + (n / 100) as u8;
+        let b = b'0' + ((n / 10) % 10) as u8;
+        let c = b'0' + (n % 10) as u8;
+        let token = [b'=', a, b, c, b','];
+        let expected = if n <= 255 { Some((n as u8, 4)) } else { None };
+        assert_eq!(decimal_u8(&token, 1), expected);
+        assert_eq!(decimal_u8(&token, 2), Some(((n % 100) as u8, 4)));
+        assert_eq!(decimal_u8(&token, 3), Some(((n % 10) as u8, 4)));
+        assert_eq!(decimal_u8(&token, 4), None);
+        for d in b'0'..(b'9' + 1) {
+            assert_eq!(decimal_u8(&[a, b, c, d], 0), None);
+        }
+    }
+    assert_eq!(decimal_u8(b"0", 0), Some((0, 1)));
+    assert_eq!(decimal_u8(b"09", 0), Some((9, 2)));
+    assert_eq!(decimal_u8(b"255", 0), Some((255, 3)));
+    assert_eq!(decimal_u8(b"256", 0), None);
+    assert_eq!(decimal_u8(b"-1", 0), None);
+    assert_eq!(decimal_u8(b" 0", 0), None);
+}
+
+fn boundaries() {
+    assert_eq!(tag(b"", 0, b""), Some(0));
+    assert_eq!(tag(b"", 1, b""), None);
+    assert_eq!(tag(b"a", 1, b""), Some(1));
+    assert_eq!(tag(b"abcd", 1, b"bc"), Some(3));
+    assert_eq!(tag(b"abcd", 1, b"bcd"), Some(4));
+    assert_eq!(tag(b"abcd", 1, b"bcde"), None);
+    assert_eq!(tag(b"abcd", 1, b"bd"), None);
+    assert_eq!(tag(&[0, 255, 0], 1, &[255, 0]), Some(3));
+    assert_eq!(either(b"Y", 0, b'Y', b'Y'), Some((b'Y', 1)));
+    assert_eq!(range(b"Z", 0, b'A', b'Z'), Some((b'Z', 1)));
+    assert_eq!(range(b"A", 0, b'A', b'Z'), Some((b'A', 1)));
+    assert_eq!(range(b"@", 0, b'A', b'Z'), None);
+    assert_eq!(range(b"[", 0, b'A', b'Z'), None);
+    assert_eq!(end(b"", 0), Some(0));
+    assert_eq!(end(b"abc", 0), None);
+    assert_eq!(end(b"abc", 3), Some(3));
+    assert_eq!(end(b"abc", usize::MAX), None);
+    for at in [1, 2, usize::MAX - 1, usize::MAX] {
+        let input = b"0";
+        assert_eq!(peek(input, at), None);
+        assert_eq!(byte(input, at, 0), None);
+        assert_eq!(range(input, at, 0, 255), None);
+        assert_eq!(either(input, at, 0, 255), None);
+        assert_eq!(digit(input, at), None);
+        assert_eq!(digits2(input, at), None);
+        assert_eq!(hex_digit(input, at), None);
+        assert_eq!(hex_byte(input, at), None);
+        assert_eq!(decimal_u8(input, at), None);
+        assert_eq!(tag(input, at, b"0"), None);
+    }
+}
+
+fn main() {
+    boundaries();
+    byte_pairs();
+    decimals();
+    println!("Passed all 65536 byte pairs, all decimal fields of widths 1 to 4 and boundary cases");
+}

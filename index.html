@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Ribbon · Rattle Parse</title>
+  <meta name="description" content="Compose native Rattle parsers for byte slices. Inspect exact offsets, decimal and hex values and explicit failures.">
+  <meta property="og:title" content="Ribbon · Rattle Parse">
+  <meta property="og:type" content="website">
+  <meta property="og:description" content="Compose native Rattle parsers for byte slices. Inspect exact offsets, decimal and hex values and explicit failures.">
+  <meta property="og:image" content="https://machatter1.github.io/rattle-parse/docs/social.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="referrer" content="no-referrer">
+  <link rel="icon" href="docs/icon.svg">
+  <link rel="stylesheet" href="web/studio.css">
+  <script defer src="web/traces.js"></script>
+  <script defer src="web/engine.js"></script>
+  <script defer src="web/app.js"></script>
+</head>
+<body>
+<a class="skip" href="#lab">Skip to the demo</a>
+<header><div class="wrap">
+  <a class="brand" href="https://github.com/MacHatter1/rattle-parse" target="_blank" rel="noopener noreferrer"><img alt="" src="docs/icon.svg">Ribbon<span>Rattle Parse</span></a>
+  <nav aria-label="Developer resources">
+    <a href="https://github.com/MacHatter1/rattle-parse" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+    <button class="button primary" id="import" aria-haspopup="dialog"><svg class="ico" viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5-4 5 4 5m10-10 4 5-4 5M12 3l-4 14"/></svg>Import</button>
+  </nav>
+</div></header>
+<main id="lab" class="wrap">
+  <div class="intro row">
+    <div><h1>Follow the parser.</h1><p>Change one character and watch the first failed rule stop the parse.</p></div>
+    <div class="status" id="evidence" aria-live="polite"></div>
+  </div>
+  <section class="panel pad editor" aria-labelledby="record-label">
+    <div class="rail">
+      <div class="record-input">
+        <label for="record" id="record-label" class="cap">Record</label>
+        <input id="record" class="mono" maxlength="48" value="v07:Af" autocomplete="off" spellcheck="false" autocapitalize="off" aria-describedby="grammar">
+        <output id="length" for="record" class="mono"></output>
+      </div>
+      <div class="picks" id="presets" role="group" aria-label="Example record"></div>
+    </div>
+    <p id="grammar">Expected <code>v</code> · two decimal digits · <code>:</code> · two hex digits · end of input</p>
+    <div class="strip" id="strip" role="group" aria-label="Bytes at each stage"></div>
+    <div class="rail summary">
+      <div class="verdict" aria-live="polite"><span id="badge"></span><strong class="mono" id="verdict"></strong></div>
+      <button class="button" id="step">Start over<span aria-hidden="true">↺</span></button>
+    </div>
+  </section>
+  <div class="split">
+    <section class="panel" aria-labelledby="chain-label">
+      <div class="rail chainhead"><h2 id="chain-label">Parser chain</h2><span class="cap">Byte offsets</span></div>
+      <div id="chain"></div>
+    </section>
+    <section class="panel pad inspector" aria-labelledby="selected">
+      <div class="rail"><span class="cap" id="number"></span><span class="mono" id="moved"></span></div>
+      <h2 class="mono" id="selected"></h2>
+      <p id="why"></p>
+      <pre id="code"></pre>
+      <div id="stepresult" class="mono"></div>
+    </section>
+  </div>
+  <footer>
+    <p class="footnote">JavaScript compares UTF-8 input with 20 native Rattle traces. Custom records run in the browser.</p>
+    <a href="https://github.com/MacHatter1/rattle-parse/blob/main/docs/verification.md" target="_blank" rel="noopener noreferrer">Verification notes ↗</a>
+  </footer>
+</main>
+<dialog id="setup" aria-labelledby="setup-title">
+  <div class="modal-head"><h2 id="setup-title">Import Ribbon</h2><button id="dismiss" aria-label="Close" autofocus>×</button></div>
+  <div class="dialog-body">
+    <p>Clone <a href="https://github.com/MacHatter1/rattle-parse" target="_blank" rel="noopener noreferrer">rattle-parse</a> beside your application. Use x86-64 Linux with the configured Rattle toolchain and Bazel 9.3.1.</p>
+    <h3>MODULE.bazel</h3><pre>bazel_dep(name = "rattle")
+bazel_dep(name = "rattle_parse", version = "0.1.0")
+local_path_override(
+    module_name = "rattle_parse",
+    path = "../rattle-parse",
+)</pre>
+    <h3>BUILD.bazel</h3>
+    <p>Add this label to your target’s <code>deps</code>.</p>
+    <pre>"@rattle_parse//:rattle_parse"</pre>
+    <h3>src/main.rt</h3><pre>use rattle_parse::{digits2, tag};
+
+let start = tag(input, 0, b"v")?;
+let (version, next) = digits2(input, start)?;</pre>
+    <div class="dialog-actions"><a href="https://github.com/MacHatter1/rattle-parse/tree/main/examples/consumer" target="_blank" rel="noopener noreferrer">Example project ↗</a>
+    <a class="button primary" href="https://github.com/MacHatter1/rattle-parse#readme" target="_blank" rel="noopener noreferrer">Full setup ↗</a></div>
+  </div>
+</dialog>
+</body>
+</html>
